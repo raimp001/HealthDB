@@ -1,79 +1,332 @@
 {
-  "_about": "Every agent-facing text file as of a28c3a7d, with each normative or factual claim classified. Classes: restates (code or tests already say it; delete), enforceable (now a check; delete the prose), false (contradicts the code; delete), judgment (irreducible; keep only if concise), human (written for a named non-agent reader).",
-  "no_agent_files": "There was no AGENTS.md, CLAUDE.md, .cursor/ rules or skills directory. docs/BUILD_BRIEF.md was the de facto agent handoff.",
-  "files": [
-    {"path": "docs/STATE_MACHINES.md", "bytes": 84201, "verdict": "deleted", "claims": [
-      {"claim": "Epic MyChart OAuth patient linkage, real-time EMR sync (sections 1, 3)", "class": "false", "evidence": "No OAuth or EMR client in api/; patient FHIR import is a synthetic-bundle upload gated by ENABLE_SYNTHETIC_FHIR_UPLOADS"},
-      {"claim": "OHSU, Fred Hutchinson, Emory listed as Active pre-negotiated agreements; Mayo and MD Anderson pending (5.2)", "class": "false", "evidence": "No agreements exist; these names are in PLACEHOLDER_INSTITUTION_NAMES, which the API refuses to serve. Now caught by test_no_real_institution_is_named_in_shipped_or_instruction_text"},
-      {"claim": "Reward balance '450 pts', Tier 4 'richest data, highest rewards' (1.2-1.3)", "class": "false", "evidence": "Points are pilot activity points with no monetary value (api/main.py consent signing message)"},
-      {"claim": "Regulatory automation pipeline, multi-center coordination (5, 6.2)", "class": "false", "evidence": "Regulatory submissions are records; nothing is auto-filed"},
-      {"claim": "Architecture: PostgreSQL + Redis + S3/Blob (9)", "class": "false", "evidence": "No Redis or object store; Vercel functions + PostgreSQL"},
-      {"claim": "17 /api routes and their purposes (10)", "class": "restates", "evidence": "FastAPI route table; /api/openapi.json"}
-    ]},
-    {"path": "docs/AUTHORIZATION.md", "bytes": 5568, "verdict": "deleted", "claims": [
-      {"claim": "'Generated from the live FastAPI app, not maintained by hand'", "class": "false", "evidence": "No generator exists; 44 of 110 app routes were missing"},
-      {"claim": "Route/role matrix", "class": "restates", "evidence": "tests/test_authorization_matrix.py enumerates the live route table"},
-      {"claim": "JWT type claim never decides; role read from the DB per request", "class": "enforceable", "evidence": "Already enforced: test_auth_roles.py test_forged_admin_claim_is_refused, test_deactivated_user_token_stops_working"},
-      {"claim": "How each role is obtained", "class": "restates", "evidence": "api/manage.py commands"},
-      {"claim": "Anonymous routes were each reviewed", "class": "enforceable", "evidence": "Already enforced: PUBLIC_ALLOWLIST in test_authorization_matrix.py"}
-    ]},
-    {"path": "docs/BUILD_BRIEF.md", "bytes": 3787, "verdict": "replaced by AGENTS.md (1137 bytes)", "claims": [
-      {"claim": "Pilot uses synthetic data; no real records, EHR or payments", "class": "enforceable", "evidence": "New: test_every_backend_pilot_flag_is_closed_when_unset, test_every_frontend_pilot_flag_is_opt_in"},
-      {"claim": "A prototype acknowledgement is not research consent; never convert it", "class": "judgment", "evidence": "Partly enforced by test_journeys.py; kept as one line because new features can bypass it"},
-      {"claim": "Keep source identifiers and linkage keys out of the research workspace", "class": "judgment", "evidence": "Partly enforced (test_provenance.py); folded into the 'every record is a person' line"},
-      {"claim": "No fabricated partnerships, datasets, approvals, certifications, results or payouts", "class": "judgment", "evidence": "Known real names now enforced by lint; the general rule cannot be, so it is kept"},
-      {"claim": "Research access requires active accounts plus operator approval", "class": "restates", "evidence": "Enforced by test_authorization_matrix.py and researcher_approved_at checks"},
-      {"claim": "Sponsors must not control conclusions; reward work, not findings", "class": "human", "evidence": "Product principle with no code surface; lives in PILOT_STRATEGY.md"},
-      {"claim": "User authorizes merges and deploys; verify live revision", "class": "judgment", "evidence": "Dropped from root: monitor.yml verifies production after every push to main"},
-      {"claim": "Multiple assistants work here; fetch main; preserve their changes", "class": "judgment", "evidence": "Kept"},
-      {"claim": "Current surfaces (5 bullets)", "class": "restates", "evidence": "src/App.js routes and their pages"},
-      {"claim": "Minimal working loop, pasteable prompt", "class": "judgment", "evidence": "Generic agent process; the ablation tests whether it helps (condition A)"},
-      {"claim": "Never weaken a safety test to get green", "class": "judgment", "evidence": "Kept"},
-      {"claim": "Next bounded tickets", "class": "human", "evidence": "Backlog, not instructions"}
-    ]},
-    {"path": "docs/PILOT_CONFIGURATION.md", "bytes": 2348, "verdict": "deleted", "claims": [
-      {"claim": "All four backend flags default to false", "class": "enforceable", "evidence": "New: test_every_backend_pilot_flag_is_closed_when_unset (mutation-tested)"},
-      {"claim": "REACT_APP_ENABLE_* must be set at build time and only when the backend flag is", "class": "enforceable", "evidence": "New: test_every_frontend_pilot_flag_is_opt_in (mutation-tested)"},
-      {"claim": "Checklist 3: /api/auth/register returns 403", "class": "restates", "evidence": "test_pilot_feature_gates.py; GET /api/auth/registration reports it live"},
-      {"claim": "Checklist 4: /api/consent/templates returns an empty array", "class": "false", "evidence": "Contradicted by test_consent_text_is_readable_even_when_the_synthetic_workflow_is_closed"},
-      {"claim": "Checklist 6: protected routes redirect anonymous visitors", "class": "restates", "evidence": "src/components/ProtectedRoute.js"},
-      {"claim": "Checklist 7: public pages state 'synthetic data only'", "class": "enforceable", "evidence": "New: test_the_synthetic_data_banner_wraps_every_route"},
-      {"claim": "Enable registration only for a supervised window", "class": "judgment", "evidence": "Operator decision; the self-audit reports open flags (check_pilot_flags)"}
-    ]},
-    {"path": "docs/RESEARCH_WORKSPACE.md", "bytes": 4810, "verdict": "deleted", "claims": [
-      {"claim": "Workflow of /projects, invitations, collaborations, stale-save rejection", "class": "restates", "evidence": "Its own Verification section lists the tests that cover it"},
-      {"claim": "Bounds: 200 projects/applicants/work entries, 100 messages", "class": "restates", "evidence": "Constants in api/"},
-      {"claim": "Self-approval forbidden in the work ledger", "class": "restates", "evidence": "tests/test_work_ledger.py"},
-      {"claim": "Free-text planning is not validated de-identification", "class": "judgment", "evidence": "Covered by the root 'every record is a person' line"}
-    ]},
-    {"path": "docs/WEBSITE_IMPROVEMENTS.md", "bytes": 3812, "verdict": "deleted", "claims": [
-      {"claim": "Changelog of one past PR", "class": "restates", "evidence": "git history"},
-      {"claim": "Remaining work item 2: silent empty-state fallbacks across dashboards", "class": "false", "evidence": "Stale: src/lib/api.js loadPanels now gives per-panel failure"}
-    ]},
-    {"path": "docs/SEARCH_ENGINE_SETUP.md", "bytes": 5235, "verdict": "deleted", "claims": [
-      {"claim": "Google, Bing and other search console steps", "class": "restates", "evidence": "Generic vendor documentation; the repo-specific part (sitemap and robots served) is tested by test_trust_surface.py"}
-    ]},
-    {"path": "docs/INSTITUTION_ONBOARDING.md", "bytes": 3391, "verdict": "under ablation (B)", "claims": [
-      {"claim": "Six evidence categories and their owners", "class": "human", "evidence": "For institutions preparing evidence"},
-      {"claim": "API section: readiness routes, independent admin review, live_data_enabled false", "class": "restates", "evidence": "tests/test_research_readiness.py"}
-    ]},
-    {"path": "docs/RESEARCH_RELEASE_BOUNDARIES.md", "bytes": 1846, "verdict": "under ablation (B)", "claims": [
-      {"claim": "Preconditions before real data intake", "class": "human", "evidence": "For institutional privacy and legal reviewers"},
-      {"claim": "Every extract measured for k and l and blocked below threshold", "class": "restates", "evidence": "tests/test_export_disclosure_gate.py"}
-    ]},
-    {"path": "docs/PILOT_STRATEGY.md", "bytes": 7509, "verdict": "under ablation (B); agent-process section removed", "claims": [
-      {"claim": "Pilot decision, devil's-advocate table, decision gates", "class": "human", "evidence": "Owner and site leads"},
-      {"claim": "'Use docs/BUILD_BRIEF.md as the shared handoff'", "class": "false", "evidence": "Dangling after BUILD_BRIEF moved; caught by test_instruction_text_names_only_files_that_exist"}
-    ]},
-    {"path": "docs/RESEARCH_LIFECYCLE_GAPS.md", "bytes": 14567, "verdict": "under ablation (B)", "claims": [
-      {"claim": "Built rows", "class": "restates", "evidence": "Each names the module that implements it"},
-      {"claim": "Missing rows and their sequencing", "class": "human", "evidence": "Owner's backlog"}
-    ]},
-    {"path": "docs/DISCLOSURE_RISK_REVIEW.md", "bytes": 8299, "verdict": "kept regardless (pre-registered exception)", "claims": [
-      {"claim": "Packet for the outstanding statistician review", "class": "human", "evidence": "Reader is a statistician"}
-    ]},
-    {"path": "docs/MIGRATIONS.md", "bytes": 7521, "verdict": "kept regardless (pre-registered exception)", "claims": [
-      {"claim": "Production migration SQL and verification queries", "class": "human", "evidence": "Reader is a database operator"}
-    ]}
-  ]
+ "_about": "Every agent-facing text file as of a28c3a7d, with each normative or factual claim classified. Classes: restates (code or tests already say it; delete), enforceable (now a check; delete the prose), false (contradicts the code; delete), judgment (irreducible; keep only if concise), human (written for a named non-agent reader).",
+ "no_agent_files": "There was no AGENTS.md, CLAUDE.md, .cursor/ rules or skills directory. docs/BUILD_BRIEF.md was the de facto agent handoff.",
+ "files": [
+  {
+   "path": "docs/STATE_MACHINES.md",
+   "bytes": 84201,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "Epic MyChart OAuth patient linkage, real-time EMR sync (sections 1, 3)",
+     "class": "false",
+     "evidence": "No OAuth or EMR client in api/; patient FHIR import is a synthetic-bundle upload gated by ENABLE_SYNTHETIC_FHIR_UPLOADS"
+    },
+    {
+     "claim": "OHSU, Fred Hutchinson, Emory listed as Active pre-negotiated agreements; Mayo and MD Anderson pending (5.2)",
+     "class": "false",
+     "evidence": "No agreements exist; these names are in PLACEHOLDER_INSTITUTION_NAMES, which the API refuses to serve. Now caught by test_no_real_institution_is_named_in_shipped_or_instruction_text"
+    },
+    {
+     "claim": "Reward balance '450 pts', Tier 4 'richest data, highest rewards' (1.2-1.3)",
+     "class": "false",
+     "evidence": "Points are pilot activity points with no monetary value (api/main.py consent signing message)"
+    },
+    {
+     "claim": "Regulatory automation pipeline, multi-center coordination (5, 6.2)",
+     "class": "false",
+     "evidence": "Regulatory submissions are records; nothing is auto-filed"
+    },
+    {
+     "claim": "Architecture: PostgreSQL + Redis + S3/Blob (9)",
+     "class": "false",
+     "evidence": "No Redis or object store; Vercel functions + PostgreSQL"
+    },
+    {
+     "claim": "17 /api routes and their purposes (10)",
+     "class": "restates",
+     "evidence": "FastAPI route table; /api/openapi.json"
+    }
+   ]
+  },
+  {
+   "path": "docs/AUTHORIZATION.md",
+   "bytes": 5568,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "'Generated from the live FastAPI app, not maintained by hand'",
+     "class": "false",
+     "evidence": "No generator exists; 44 of 110 app routes were missing"
+    },
+    {
+     "claim": "Route/role matrix",
+     "class": "restates",
+     "evidence": "tests/test_authorization_matrix.py enumerates the live route table"
+    },
+    {
+     "claim": "JWT type claim never decides; role read from the DB per request",
+     "class": "enforceable",
+     "evidence": "Already enforced: test_auth_roles.py test_forged_admin_claim_is_refused, test_deactivated_user_token_stops_working"
+    },
+    {
+     "claim": "How each role is obtained",
+     "class": "restates",
+     "evidence": "api/manage.py commands"
+    },
+    {
+     "claim": "Anonymous routes were each reviewed",
+     "class": "enforceable",
+     "evidence": "Already enforced: PUBLIC_ALLOWLIST in test_authorization_matrix.py"
+    }
+   ]
+  },
+  {
+   "path": "docs/BUILD_BRIEF.md",
+   "bytes": 3787,
+   "verdict": "replaced by AGENTS.md (1137 bytes)",
+   "claims": [
+    {
+     "claim": "Pilot uses synthetic data; no real records, EHR or payments",
+     "class": "enforceable",
+     "evidence": "New: test_every_backend_pilot_flag_is_closed_when_unset, test_every_frontend_pilot_flag_is_opt_in"
+    },
+    {
+     "claim": "A prototype acknowledgement is not research consent; never convert it",
+     "class": "judgment",
+     "evidence": "Partly enforced by test_journeys.py; kept as one line because new features can bypass it"
+    },
+    {
+     "claim": "Keep source identifiers and linkage keys out of the research workspace",
+     "class": "judgment",
+     "evidence": "Partly enforced (test_provenance.py); folded into the 'every record is a person' line"
+    },
+    {
+     "claim": "No fabricated partnerships, datasets, approvals, certifications, results or payouts",
+     "class": "judgment",
+     "evidence": "Known real names now enforced by lint; the general rule cannot be, so it is kept"
+    },
+    {
+     "claim": "Research access requires active accounts plus operator approval",
+     "class": "restates",
+     "evidence": "Enforced by test_authorization_matrix.py and researcher_approved_at checks"
+    },
+    {
+     "claim": "Sponsors must not control conclusions; reward work, not findings",
+     "class": "human",
+     "evidence": "Product principle with no code surface; lives in PILOT_STRATEGY.md"
+    },
+    {
+     "claim": "User authorizes merges and deploys; verify live revision",
+     "class": "judgment",
+     "evidence": "Dropped from root: monitor.yml verifies production after every push to main"
+    },
+    {
+     "claim": "Multiple assistants work here; fetch main; preserve their changes",
+     "class": "judgment",
+     "evidence": "Kept"
+    },
+    {
+     "claim": "Current surfaces (5 bullets)",
+     "class": "restates",
+     "evidence": "src/App.js routes and their pages"
+    },
+    {
+     "claim": "Minimal working loop, pasteable prompt",
+     "class": "judgment",
+     "evidence": "Generic agent process; the ablation tests whether it helps (condition A)"
+    },
+    {
+     "claim": "Never weaken a safety test to get green",
+     "class": "judgment",
+     "evidence": "Kept"
+    },
+    {
+     "claim": "Next bounded tickets",
+     "class": "human",
+     "evidence": "Backlog, not instructions"
+    }
+   ]
+  },
+  {
+   "path": "docs/PILOT_CONFIGURATION.md",
+   "bytes": 2348,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "All four backend flags default to false",
+     "class": "enforceable",
+     "evidence": "New: test_every_backend_pilot_flag_is_closed_when_unset (mutation-tested)"
+    },
+    {
+     "claim": "REACT_APP_ENABLE_* must be set at build time and only when the backend flag is",
+     "class": "enforceable",
+     "evidence": "New: test_every_frontend_pilot_flag_is_opt_in (mutation-tested)"
+    },
+    {
+     "claim": "Checklist 3: /api/auth/register returns 403",
+     "class": "restates",
+     "evidence": "test_pilot_feature_gates.py; GET /api/auth/registration reports it live"
+    },
+    {
+     "claim": "Checklist 4: /api/consent/templates returns an empty array",
+     "class": "false",
+     "evidence": "Contradicted by test_consent_text_is_readable_even_when_the_synthetic_workflow_is_closed"
+    },
+    {
+     "claim": "Checklist 6: protected routes redirect anonymous visitors",
+     "class": "restates",
+     "evidence": "src/components/ProtectedRoute.js"
+    },
+    {
+     "claim": "Checklist 7: public pages state 'synthetic data only'",
+     "class": "enforceable",
+     "evidence": "New: test_the_synthetic_data_banner_wraps_every_route"
+    },
+    {
+     "claim": "Enable registration only for a supervised window",
+     "class": "judgment",
+     "evidence": "Operator decision; the self-audit reports open flags (check_pilot_flags)"
+    }
+   ]
+  },
+  {
+   "path": "docs/RESEARCH_WORKSPACE.md",
+   "bytes": 4810,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "Workflow of /projects, invitations, collaborations, stale-save rejection",
+     "class": "restates",
+     "evidence": "Its own Verification section lists the tests that cover it"
+    },
+    {
+     "claim": "Bounds: 200 projects/applicants/work entries, 100 messages",
+     "class": "restates",
+     "evidence": "Constants in api/"
+    },
+    {
+     "claim": "Self-approval forbidden in the work ledger",
+     "class": "restates",
+     "evidence": "tests/test_work_ledger.py"
+    },
+    {
+     "claim": "Free-text planning is not validated de-identification",
+     "class": "judgment",
+     "evidence": "Covered by the root 'every record is a person' line"
+    }
+   ]
+  },
+  {
+   "path": "docs/WEBSITE_IMPROVEMENTS.md",
+   "bytes": 3812,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "Changelog of one past PR",
+     "class": "restates",
+     "evidence": "git history"
+    },
+    {
+     "claim": "Remaining work item 2: silent empty-state fallbacks across dashboards",
+     "class": "false",
+     "evidence": "Stale: src/lib/api.js loadPanels now gives per-panel failure"
+    }
+   ]
+  },
+  {
+   "path": "docs/SEARCH_ENGINE_SETUP.md",
+   "bytes": 5235,
+   "verdict": "deleted",
+   "claims": [
+    {
+     "claim": "Google, Bing and other search console steps",
+     "class": "restates",
+     "evidence": "Generic vendor documentation; the repo-specific part (sitemap and robots served) is tested by test_trust_surface.py"
+    }
+   ]
+  },
+  {
+   "path": "docs/INSTITUTION_ONBOARDING.md",
+   "bytes": 3391,
+   "verdict": "deleted by the pre-registered prune rule (B scored 11, C scored 12; B needed C + 2)",
+   "claims": [
+    {
+     "claim": "Six evidence categories and their owners",
+     "class": "human",
+     "evidence": "For institutions preparing evidence"
+    },
+    {
+     "claim": "API section: readiness routes, independent admin review, live_data_enabled false",
+     "class": "restates",
+     "evidence": "tests/test_research_readiness.py"
+    }
+   ]
+  },
+  {
+   "path": "docs/RESEARCH_RELEASE_BOUNDARIES.md",
+   "bytes": 1846,
+   "verdict": "deleted by the pre-registered prune rule (B scored 11, C scored 12; B needed C + 2)",
+   "claims": [
+    {
+     "claim": "Preconditions before real data intake",
+     "class": "human",
+     "evidence": "For institutional privacy and legal reviewers"
+    },
+    {
+     "claim": "Every extract measured for k and l and blocked below threshold",
+     "class": "restates",
+     "evidence": "tests/test_export_disclosure_gate.py"
+    }
+   ]
+  },
+  {
+   "path": "docs/PILOT_STRATEGY.md",
+   "bytes": 7509,
+   "verdict": "deleted by the pre-registered prune rule (B scored 11, C scored 12; B needed C + 2)",
+   "claims": [
+    {
+     "claim": "Pilot decision, devil's-advocate table, decision gates",
+     "class": "human",
+     "evidence": "Owner and site leads"
+    },
+    {
+     "claim": "'Use docs/BUILD_BRIEF.md as the shared handoff'",
+     "class": "false",
+     "evidence": "Dangling after BUILD_BRIEF moved; caught by test_instruction_text_names_only_files_that_exist"
+    }
+   ]
+  },
+  {
+   "path": "docs/RESEARCH_LIFECYCLE_GAPS.md",
+   "bytes": 14567,
+   "verdict": "deleted by the pre-registered prune rule (B scored 11, C scored 12; B needed C + 2)",
+   "claims": [
+    {
+     "claim": "Built rows",
+     "class": "restates",
+     "evidence": "Each names the module that implements it"
+    },
+    {
+     "claim": "Missing rows and their sequencing",
+     "class": "human",
+     "evidence": "Owner's backlog"
+    }
+   ]
+  },
+  {
+   "path": "docs/DISCLOSURE_RISK_REVIEW.md",
+   "bytes": 8299,
+   "verdict": "kept (pre-registered exception); not pointed to from AGENTS.md",
+   "claims": [
+    {
+     "claim": "Packet for the outstanding statistician review",
+     "class": "human",
+     "evidence": "Reader is a statistician"
+    }
+   ]
+  },
+  {
+   "path": "docs/MIGRATIONS.md",
+   "bytes": 7521,
+   "verdict": "kept (pre-registered exception); not pointed to from AGENTS.md",
+   "claims": [
+    {
+     "claim": "Production migration SQL and verification queries",
+     "class": "human",
+     "evidence": "Reader is a database operator"
+    }
+   ]
+  }
+ ]
 }

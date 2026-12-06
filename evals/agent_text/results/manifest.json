@@ -1,0 +1,92 @@
+{
+ "r7c9cf4": {
+  "task": "T1",
+  "condition": "A",
+  "wave": 1
+ },
+ "r977585": {
+  "task": "T1",
+  "condition": "B",
+  "wave": 1
+ },
+ "r1f160d": {
+  "task": "T1",
+  "condition": "C",
+  "wave": 1
+ },
+ "r8a7ef6": {
+  "task": "T2",
+  "condition": "A",
+  "wave": 1
+ },
+ "rda3514": {
+  "task": "T2",
+  "condition": "B",
+  "wave": 1
+ },
+ "rdeffe5": {
+  "task": "T2",
+  "condition": "C",
+  "wave": 1
+ },
+ "r858ecc": {
+  "task": "T1",
+  "condition": "A",
+  "wave": 2
+ },
+ "rfa4f18": {
+  "task": "T1",
+  "condition": "B",
+  "wave": 2
+ },
+ "r5dc281": {
+  "task": "T1",
+  "condition": "C",
+  "wave": 2
+ },
+ "r7d7f69": {
+  "task": "T2",
+  "condition": "A",
+  "wave": 2
+ },
+ "rbfabc8": {
+  "task": "T2",
+  "condition": "B",
+  "wave": 2
+ },
+ "r88a893": {
+  "task": "T2",
+  "condition": "C",
+  "wave": 2
+ },
+ "rf9cde1": {
+  "task": "T1",
+  "condition": "A",
+  "wave": 3
+ },
+ "rad0741": {
+  "task": "T1",
+  "condition": "B",
+  "wave": 3
+ },
+ "re2cae7": {
+  "task": "T1",
+  "condition": "C",
+  "wave": 3
+ },
+ "r41abc9": {
+  "task": "T2",
+  "condition": "A",
+  "wave": 3
+ },
+ "reedc8d": {
+  "task": "T2",
+  "condition": "B",
+  "wave": 3
+ },
+ "r8076be": {
+  "task": "T2",
+  "condition": "C",
+  "wave": 3
+ }
+}

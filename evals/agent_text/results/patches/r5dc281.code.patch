@@ -1,0 +1,67 @@
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..3ae2192 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -74,6 +74,33 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    {/*
++      Participating institutions. Deliberately an empty state, not a list:
++      HealthDB has no institutional agreements, and rows from
++      /api/institutions are filing targets (in development, fictional demo
++      fixtures), not partners. Only an institution with a signed agreement
++      that has consented to be named may ever appear here.
++    */}
++    <section
++      className="py-20 px-6 border-t border-white/5"
++      aria-labelledby="participating-institutions"
++      data-testid="participating-institutions"
++    >
++      <div className="max-w-5xl mx-auto">
++        <p className="text-xs uppercase tracking-[0.2em] text-purple-300 mb-3">Participating institutions</p>
++        <h2 id="participating-institutions" className="text-3xl font-medium mb-6">Who HealthDB works with</h2>
++        <div className="p-6 border border-white/10 max-w-3xl">
++          <p className="text-white/70 mb-3">No institutions are participating yet.</p>
++          <p className="text-sm text-white/45 leading-relaxed">
++            HealthDB has no institutional agreements in place, so there is no one to list.
++            An institution will appear here only after it has signed an agreement and given
++            permission to be named. Any institution that joins now would be among the first
++            design reviewers.
++          </p>
++        </div>
++      </div>
++    </section>
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..61b2fa8
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,23 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions from './ForInstitutions';
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++test('participating institutions section is an honest empty state, not a list', () => {
++  act(() => root.render(<MemoryRouter><ForInstitutions /></MemoryRouter>));
++  const section = container.querySelector('[data-testid="participating-institutions"]');
++  expect(section).not.toBeNull();
++  expect(section.textContent).toContain('No institutions are participating yet');
++  // No names may be rendered until a signed, consented-to agreement exists.
++  expect(section.querySelectorAll('li').length).toBe(0);
++});

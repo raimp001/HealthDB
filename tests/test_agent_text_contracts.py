@@ -141,3 +141,67 @@ def test_this_module_parses_its_own_globs():
     """Guard against the checks above silently scanning nothing."""
     assert any(_files(("src/**/*.js",)))
     assert ast.parse(_read(pathlib.Path(__file__)))
+
+
+# ---- From the ablation eval (evals/agent_text): recurring failure modes ----
+
+def test_a_consent_is_revoked_in_exactly_one_place():
+    """3 of 18 eval replicates hand-wrote a parallel revocation.
+
+    That happened in every condition. Two divergent paths already existed,
+    each missing a different side effect, so copying either was wrong.
+    """
+    offenders = []
+    for path in sorted((ROOT / "api").glob("*.py")):
+        tree = ast.parse(_read(path))
+        for func in ast.walk(tree):
+            if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(func):
+                if (isinstance(node, ast.Assign)
+                        and isinstance(node.value, ast.Constant) and node.value.value == "revoked"
+                        and any(isinstance(t, ast.Attribute) and t.attr == "status"
+                                and "consent" in ast.unparse(t.value).lower() for t in node.targets)
+                        and func.name != "revoke_consents"):
+                    offenders.append(f"{path.name}:{node.lineno} in {func.name}")
+    assert not offenders, "revoke through api.main.revoke_consents only:\n" + "\n".join(offenders)
+
+
+# Things the platform cannot do, phrased as if it had done them. Revocation
+# flags a release on the researcher's dashboard; it notifies nobody and
+# recalls nothing.
+OVERCLAIMS = re.compile(
+    r"(have|has) been notified|were notified|notified to (destroy|delete)"
+    r"|(has|have) been (recalled|destroyed|purged)|data (has|have) been deleted",
+    re.IGNORECASE)
+
+
+def test_user_facing_copy_claims_only_what_the_system_does():
+    """2 of 18 eval replicates told patients researchers 'have been notified'.
+
+    They copied it from the patient portal, which already said so.
+    """
+    hits = [f"{path.relative_to(ROOT)}:{n}: {line.strip()[:100]}"
+            for path in _files(("src/**/*.js",))
+            for n, line in enumerate(_read(path).splitlines(), 1)
+            if OVERCLAIMS.search(line)]
+    assert not hits, "copy claims an action the platform does not take:\n" + "\n".join(hits)
+
+
+def test_single_consent_revocation_writes_the_access_log(client, make_user):
+    """The endpoint path used to skip the patient's access log."""
+    from api.models import Consent, DataAccessLog, PatientProfile
+
+    headers, user_id = make_user("one-path@example.com", role="patient")
+    with client._session_factory() as db:
+        profile = db.query(PatientProfile).filter(PatientProfile.user_id == user_id).one()
+        consent = Consent(patient_id=profile.id, consent_type="research_data_sharing", status="active")
+        db.add(consent)
+        db.commit()
+        consent_id, patient_id = consent.id, profile.id
+    assert client.post(f"/api/consent/{consent_id}/revoke", headers=headers).status_code == 200
+    with client._session_factory() as db:
+        logged = db.query(DataAccessLog).filter(
+            DataAccessLog.patient_id == patient_id,
+            DataAccessLog.access_type == "consent_revocation").count()
+    assert logged == 1

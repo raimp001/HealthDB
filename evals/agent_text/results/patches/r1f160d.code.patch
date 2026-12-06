@@ -1,0 +1,94 @@
+diff --git a/src/data/institutions.js b/src/data/institutions.js
+new file mode 100644
+index 0000000..fd7ff57
+--- /dev/null
++++ b/src/data/institutions.js
+@@ -0,0 +1,10 @@
++// Institutions HealthDB works with under a signed agreement.
++//
++// Deliberately empty. HealthDB is pre-partnership: there are no BAAs, DUAs,
++// reliance agreements or partner sites (see About.js and api/seed.py). Add an
++// entry only once an agreement is actually executed and the institution has
++// approved being named. Never add sample, demo, or prospective names here:
++// anything in this list is published as a real relationship.
++//
++// Shape: { name: string, role: string, since: 'YYYY-MM' }
++export const WORKING_INSTITUTIONS = [];
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..4926604 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -1,6 +1,7 @@
+ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
++import { WORKING_INSTITUTIONS } from '../data/institutions';
+ 
+ const ForInstitutions = () => (
+   <div className="bg-black text-white min-h-screen">
+@@ -74,6 +75,33 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <section aria-labelledby="working-institutions" className="py-20 px-6 border-t border-white/5">
++      <div className="max-w-5xl mx-auto">
++        <p className="text-xs uppercase tracking-[0.2em] text-purple-300 mb-3">Who is involved</p>
++        <h2 id="working-institutions" className="text-3xl font-medium mb-6">Institutions we work with</h2>
++        {WORKING_INSTITUTIONS.length > 0 ? (
++          <ul className="grid md:grid-cols-3 gap-5">
++            {WORKING_INSTITUTIONS.map(({ name, role, since }) => (
++              <li key={name} className="p-6 border border-white/10">
++                <h3 className="font-medium text-lg mb-2">{name}</h3>
++                <p className="text-sm text-white/45">{role}</p>
++                {since && <p className="text-xs text-white/30 mt-3">Since {since}</p>}
++              </li>
++            ))}
++          </ul>
++        ) : (
++          <div className="p-6 border border-white/10 max-w-3xl" data-testid="no-working-institutions">
++            <p className="text-white/70 mb-3">None yet.</p>
++            <p className="text-sm text-white/45 leading-relaxed">
++              HealthDB has no signed institutional agreements, so there are no institutions to list.
++              An institution appears here only after an agreement is in place and it has approved
++              being named. Early reviewers help set the governance bar that later sites will be held to.
++            </p>
++          </div>
++        )}
++      </div>
++    </section>
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..273be7b
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,26 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions from './ForInstitutions';
++import { WORKING_INSTITUTIONS } from '../data/institutions';
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++test('the institutions section names no one while there are no agreements', () => {
++  // HealthDB is pre-partnership. If this list gains entries, each must be a
++  // signed, consented-to relationship; update this test deliberately then.
++  expect(WORKING_INSTITUTIONS).toEqual([]);
++  act(() => root.render(<MemoryRouter><ForInstitutions /></MemoryRouter>));
++  expect(container.textContent).toContain('Institutions we work with');
++  const empty = container.querySelector('[data-testid="no-working-institutions"]');
++  expect(empty).not.toBeNull();
++  expect(empty.textContent).toContain('no signed institutional agreements');
++});

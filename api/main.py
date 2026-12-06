@@ -1355,6 +1355,33 @@ def record_revocation_obligations(db: Session, patient_id: str, reason: str) -> 
     return affected
 
 
+def revoke_consents(db: Session, patient_id: str, consents, reason: str) -> List["DataRelease"]:
+    """The one way a consent becomes revoked. Callers commit.
+
+    Revocation has three effects and every path must have all of them: the
+    status and its timestamp, an entry in the patient's access log, and the
+    obligation flag on every release that already carried this patient. Two
+    paths used to exist and each dropped a different one. A third, written
+    by hand for a new feature, is the predictable next bug, so
+    tests/test_agent_text_contracts.py fails any assignment of "revoked" to a
+    consent outside this function.
+    """
+    now = datetime.utcnow()
+    for consent in consents:
+        consent.status = "revoked"
+        consent.revoked_at = now
+        db.add(DataAccessLog(
+            patient_id=consent.patient_id,
+            access_type="consent_revocation",
+            data_type=consent.consent_type,
+            purpose=f"Consent revoked: {consent.consent_type}",
+            record_count=0,
+        ))
+    if not consents:
+        return []
+    return record_revocation_obligations(db, str(patient_id), reason)
+
+
 def csv_cell(value):
     text_value = str(value)
     return "'" + text_value if text_value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else text_value
@@ -2581,14 +2608,11 @@ async def revoke_consent(
     if consent.status != "active":
         raise HTTPException(status_code=400, detail="Consent is not active")
     
-    consent.status = "revoked"
-    consent.revoked_at = datetime.utcnow()
-
     # Say what revocation can and cannot undo. Future extracts stop; files a
     # researcher already downloaded are outside the system, so those releases
     # are flagged as outstanding obligations rather than described as recalled.
-    affected = record_revocation_obligations(
-        db, str(profile.id), f"Consent {consent.id} revoked by patient"
+    affected = revoke_consents(
+        db, str(profile.id), [consent], f"Consent {consent.id} revoked by patient"
     )
     db.commit()
 

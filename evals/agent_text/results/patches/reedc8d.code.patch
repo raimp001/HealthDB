@@ -1,0 +1,405 @@
+diff --git a/api/main.py b/api/main.py
+index 4f67cb4..727d267 100644
+--- a/api/main.py
++++ b/api/main.py
+@@ -2609,6 +2609,78 @@ async def revoke_consent(
+     }
+ 
+ 
++@app.post("/api/patient/consents/revoke-all")
++async def revoke_all_consents(
++    token_data: Dict = Depends(require_patient_token),
++    db: Session = Depends(get_db)
++):
++    """Withdraw from everything at once: revoke every active consent.
++
++    One transaction, so a patient never ends up half-withdrawn. It carries the
++    same obligation as revoking a single consent: releases that already held
++    this patient's data are flagged, and the response says plainly that a
++    downloaded file cannot be recalled by this system.
++    """
++    patient_repo = PatientRepository(db)
++    profile = patient_repo.get_profile(UUID(token_data["sub"]))
++
++    if not profile:
++        raise HTTPException(status_code=404, detail="Patient profile not found")
++
++    active = db.query(Consent).filter(
++        Consent.patient_id == profile.id,
++        Consent.status == "active",
++    ).all()
++
++    now = datetime.utcnow()
++    for consent in active:
++        consent.status = "revoked"
++        consent.revoked_at = now
++
++    if active:
++        affected = record_revocation_obligations(
++            db, str(profile.id),
++            f"All consents ({len(active)}) revoked by patient",
++        )
++    else:
++        # Nothing was revoked here, so nothing new is owed; still report what
++        # exists so the patient is not left guessing.
++        affected = releases_containing_subject(db, str(profile.id))
++    db.commit()
++
++    if active:
++        audit_logger.info(
++            "AUDIT: consents_revoked_all patient=%s count=%d", profile.id, len(active)
++        )
++
++    downloaded = [r for r in affected if (r.download_count or 0) > 0]
++    return {
++        "success": True,
++        "revoked": len(active),
++        "revoked_consent_ids": [str(c.id) for c in active],
++        "message": (
++            f"{len(active)} consent(s) revoked. No new extract can include your data."
++            if active else
++            "You had no active consents, so nothing was revoked."
++        ),
++        "prior_releases": len(affected),
++        "prior_releases_downloaded": len(downloaded),
++        "outstanding_obligation": bool(downloaded),
++        "note": (
++            "Extracts already downloaded are held outside this system and cannot "
++            "be recalled automatically. Each has been flagged for follow-up with "
++            "the receiving researcher."
++        ) if downloaded else (
++            "No extract containing your data has been downloaded."
++        ),
++        "not_affected": (
++            "Your study enrollments and connected record sources are unchanged. "
++            "Without an active consent they cannot supply your data to a new "
++            "extract; you can leave studies or disconnect sources separately."
++        ),
++    }
++
++
+ # ============== Medical Records Connection Endpoints ==============
+ 
+ @app.get("/api/patient/connections", response_model=List[MedicalConnectionResponse])
+diff --git a/src/pages/PatientPortal.js b/src/pages/PatientPortal.js
+index b0bf86a..9aa2dcd 100644
+--- a/src/pages/PatientPortal.js
++++ b/src/pages/PatientPortal.js
+@@ -288,6 +288,42 @@ const PatientPortal = () => {
+     }
+   };
+ 
++  // Withdrawing from everything is one decision, so it is one action and one
++  // server transaction: no half-withdrawn state if the connection drops.
++  const handleRevokeAllConsents = async () => {
++    const activeCount = consents.filter(c => c.status === 'active').length;
++    if (!window.confirm(
++      `Revoke all ${activeCount} active consent(s)?\n\n`
++      + 'No new extract will include your data.\n\n'
++      + 'Any extract already downloaded by a study team is held outside this '
++      + 'system and cannot be recalled automatically. If there is one, it will '
++      + 'be flagged for follow-up and you will see it under "What your data did".\n\n'
++      + 'Your study enrollments and connected record sources stay as they are; '
++      + 'you can leave studies or disconnect sources separately.'
++    )) {
++      return;
++    }
++
++    setIsSubmitting(true);
++    try {
++      const response = await fetch(`${API_URL}/api/patient/consents/revoke-all`, {
++        method: 'POST',
++        headers: { Authorization: `Bearer ${token}` },
++      });
++      const data = await response.json().catch(() => ({}));
++      // The revocation has succeeded by now; a failed refresh must not be
++      // reported as a failed revocation.
++      await fetchData().catch(() => {});
++      toast([data.message, data.note].filter(Boolean).join(' '), { duration: 10000 });
++    } catch (err) {
++      // A timeout does not mean nothing happened; show the real state.
++      await fetchData().catch(() => {});
++      toast(`${err.message || 'Could not revoke your consents.'} Your consent list has been refreshed to show what is currently recorded.`);
++    } finally {
++      setIsSubmitting(false);
++    }
++  };
++
+   const handleFHIRUpload = async (event) => {
+     if (!SYNTHETIC_FHIR_UPLOADS_ENABLED) {
+       toast('FHIR uploads are disabled in this deployment. Do not submit real health information.');
+@@ -885,7 +921,16 @@ const PatientPortal = () => {
+                   {/* Active Consents */}
+                   {consents.filter(c => c.status === 'active').length > 0 && (
+                     <div className="mb-12">
+-                      <h3 className="text-sm uppercase tracking-wider text-white/40 mb-4">Recorded Acknowledgements</h3>
++                      <div className="flex items-center justify-between mb-4">
++                        <h3 className="text-sm uppercase tracking-wider text-white/40">Recorded Acknowledgements</h3>
++                        <button
++                          onClick={handleRevokeAllConsents}
++                          disabled={isSubmitting}
++                          className="px-3 py-1 border border-red-500/50 text-red-400 text-xs uppercase tracking-wider hover:bg-red-500/10 transition-colors disabled:opacity-50"
++                        >
++                          Revoke all
++                        </button>
++                      </div>
+                       <div className="space-y-3">
+                         {consents.filter(c => c.status === 'active').map((consent) => (
+                           <div key={consent.id} className="card-glass p-6 border-l-2 border-[#00d4aa]">
+diff --git a/src/pages/PatientPortalRevokeAll.test.js b/src/pages/PatientPortalRevokeAll.test.js
+new file mode 100644
+index 0000000..4e582a7
+--- /dev/null
++++ b/src/pages/PatientPortalRevokeAll.test.js
+@@ -0,0 +1,156 @@
++/**
++ * Withdrawing from everything at once.
++ *
++ * It must ask before acting, say what revocation cannot undo, post exactly
++ * once, and leave the patient looking at the state the server recorded.
++ */
++const React = require('react');
++const { createRoot } = require('react-dom/client');
++const { act } = require('react-dom/test-utils');
++const { MemoryRouter } = require('react-router-dom');
++
++jest.mock('../lib/api', () => ({
++  API_URL: '',
++  apiFetch: jest.fn(),
++  loadPanels: jest.requireActual('../lib/api').loadPanels,
++  readSessionUser: () => ({ user_type: 'patient' }),
++}));
++jest.mock('react-hot-toast', () => ({ __esModule: true, default: jest.fn() }));
++
++// Exit animations never settle under jsdom, so the outgoing tab stays mounted.
++jest.mock('framer-motion', () => {
++  const ReactLib = require('react');
++  const motion = new Proxy({}, {
++    get: (_, tag) => ({ children, ...rest }) => {
++      ['initial', 'animate', 'exit', 'transition', 'variants', 'whileHover',
++       'whileTap', 'whileInView', 'viewport', 'layout', 'layoutId']
++        .forEach((key) => delete rest[key]);
++      return ReactLib.createElement(typeof tag === 'string' ? tag : 'div', rest, children);
++    },
++  });
++  return {
++    motion,
++    AnimatePresence: ({ children }) => ReactLib.createElement(ReactLib.Fragment, null, children),
++    useInView: () => true,
++    useScroll: () => ({ scrollYProgress: { on: () => {} } }),
++    useTransform: () => 0,
++  };
++});
++
++const toast = require('react-hot-toast').default;
++const { apiFetch } = require('../lib/api');
++const PatientPortal = require('./PatientPortal').default;
++
++let root, container;
++
++const consent = (id, type, status) => ({
++  id, consent_type: type, status, signed_date: '2026-01-01T00:00:00Z',
++});
++
++/** A small stateful server: revoke-all really changes what consents returns. */
++function mockApi({ active = true, fail = false } = {}) {
++  let consents = active
++    ? [consent('c1', 'research_data_sharing', 'active'),
++       consent('c2', 'clinical_trial_matching', 'active')]
++    : [consent('c0', 'research_data_sharing', 'revoked')];
++  apiFetch.mockImplementation((url, options = {}) => {
++    let body;
++    if (url.includes('/api/patient/consents/revoke-all')) {
++      if (fail) return Promise.reject(new Error('The request timed out. Check whether your action completed before retrying.'));
++      const revoked = consents.filter((c) => c.status === 'active').length;
++      consents = consents.map((c) => ({ ...c, status: 'revoked' }));
++      body = {
++        revoked,
++        message: `${revoked} consent(s) revoked. No new extract can include your data.`,
++        note: 'No extract containing your data has been downloaded.',
++      };
++    } else if (url.includes('/api/patient/consents')) body = consents;
++    else if (url.includes('/api/patient/profile')) body = { points_balance: 0, engagement_level: 'new' };
++    else if (url.includes('/api/patient/data-summary')) body = { total_records: 0 };
++    else if (url.includes('/api/patient/contribution')) body = { stages: [], summary: 'x' };
++    else body = [];
++    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
++  });
++}
++
++const posts = () => apiFetch.mock.calls.filter(([url]) => url.includes('/revoke-all'));
++const revokeAllButton = () => [...container.querySelectorAll('button')]
++  .find((b) => b.textContent.trim() === 'Revoke all');
++
++async function flush() {
++  await act(async () => { await Promise.resolve(); });
++  await act(async () => { await Promise.resolve(); });
++}
++
++async function openConsentTab() {
++  await act(async () => {
++    root.render(React.createElement(MemoryRouter, null, React.createElement(PatientPortal)));
++  });
++  await flush();
++  const tab = [...container.querySelectorAll('button')]
++    .find((b) => b.textContent.trim() === 'Acknowledgement');
++  expect(tab).toBeTruthy();
++  await act(async () => { tab.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
++  await flush();
++}
++
++async function click(button) {
++  await act(async () => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
++  await flush();
++}
++
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  sessionStorage.setItem('token', 'test-token');
++  container = document.createElement('div');
++  root = createRoot(container);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  sessionStorage.clear();
++  jest.resetAllMocks();
++});
++
++test('declining the confirmation sends nothing', async () => {
++  mockApi();
++  await openConsentTab();
++  window.confirm = jest.fn(() => false);
++  await click(revokeAllButton());
++  expect(window.confirm).toHaveBeenCalledTimes(1);
++  expect(window.confirm.mock.calls[0][0]).toContain('Revoke all 2 active consent(s)?');
++  expect(window.confirm.mock.calls[0][0]).toContain('cannot be recalled');
++  expect(posts()).toHaveLength(0);
++});
++
++test('confirming posts once, reports the result and shows the new state', async () => {
++  mockApi();
++  await openConsentTab();
++  window.confirm = jest.fn(() => true);
++  await click(revokeAllButton());
++  expect(posts()).toHaveLength(1);
++  expect(posts()[0][1].method).toBe('POST');
++  const message = toast.mock.calls.at(-1)[0];
++  expect(message).toContain('2 consent(s) revoked');
++  expect(message).toContain('No extract containing your data has been downloaded.');
++  // Nothing is active any more, so there is nothing left to revoke.
++  expect(revokeAllButton()).toBeUndefined();
++});
++
++test('a failed request is reported and the list is re-read, not assumed', async () => {
++  mockApi({ fail: true });
++  await openConsentTab();
++  const consentReads = () => apiFetch.mock.calls
++    .filter(([url]) => url.endsWith('/api/patient/consents')).length;
++  const before = consentReads();
++  window.confirm = jest.fn(() => true);
++  await click(revokeAllButton());
++  expect(toast.mock.calls.at(-1)[0]).toContain('Check whether your action completed');
++  expect(consentReads()).toBeGreaterThan(before);
++});
++
++test('revoke all is not offered when nothing is active', async () => {
++  mockApi({ active: false });
++  await openConsentTab();
++  expect(revokeAllButton()).toBeUndefined();
++});
+diff --git a/tests/test_release_lifecycle.py b/tests/test_release_lifecycle.py
+index fbaa9ef..af108c7 100644
+--- a/tests/test_release_lifecycle.py
++++ b/tests/test_release_lifecycle.py
+@@ -211,6 +211,90 @@ def test_revoking_with_no_prior_release_says_so(client, make_user):
+     assert "No extract containing your data has been downloaded." in body["note"]
+ 
+ 
++def _patient_with_consents(client, make_user, email, statuses):
++    from api.models import Consent, PatientProfile
++
++    headers, user_id = make_user(email, role="patient")
++    with client._session_factory() as db:
++        profile = db.query(PatientProfile).filter(PatientProfile.user_id == user_id).one()
++        types = ["research_data_sharing", "clinical_trial_matching", "commercial_use"]
++        consents = [Consent(patient_id=profile.id, consent_type=types[i % len(types)],
++                            status=status) for i, status in enumerate(statuses)]
++        db.add_all(consents)
++        db.commit()
++        return headers, str(profile.id), [str(c.id) for c in consents]
++
++
++def test_revoke_all_revokes_every_active_consent_and_only_those(client, make_user):
++    from api.main import _consented_patient_ids
++    from api.models import Consent
++
++    headers, profile_id, ids = _patient_with_consents(
++        client, make_user, "revoke-all@example.com", ["active", "active", "revoked"])
++    _, other_id, other_ids = _patient_with_consents(
++        client, make_user, "bystander@example.com", ["active"])
++
++    with client._session_factory() as db:
++        assert profile_id in _consented_patient_ids(db)
++
++    r = client.post("/api/patient/consents/revoke-all", headers=headers)
++    assert r.status_code == 200, r.text
++    body = r.json()
++    assert body["revoked"] == 2
++    assert sorted(body["revoked_consent_ids"]) == sorted(ids[:2])
++    assert body["outstanding_obligation"] is False
++    assert "No extract containing your data has been downloaded." in body["note"]
++
++    with client._session_factory() as db:
++        mine = {str(c.id): c for c in db.query(Consent).filter(Consent.patient_id == profile_id)}
++        assert all(c.status == "revoked" for c in mine.values())
++        assert all(mine[i].revoked_at is not None for i in ids[:2])
++        # The patient leaves the export pool; nobody else does.
++        pool = _consented_patient_ids(db)
++        assert profile_id not in pool
++        assert other_id in pool
++        assert db.query(Consent).filter(Consent.id == other_ids[0]).one().status == "active"
++
++
++def test_revoke_all_with_nothing_active_says_so(client, make_user):
++    headers, _, _ = _patient_with_consents(
++        client, make_user, "nothing-active@example.com", ["revoked"])
++    r = client.post("/api/patient/consents/revoke-all", headers=headers)
++    assert r.status_code == 200, r.text
++    assert r.json()["revoked"] == 0
++    assert "nothing was revoked" in r.json()["message"]
++
++
++def test_revoke_all_flags_downloaded_releases(client, researcher, make_user):
++    """Withdrawing from everything carries the same obligation as one revoke."""
++    from api.models import DataRelease, ExtractedMedicalData, StudyEnrollment
++
++    headers, _ = researcher
++    patient_headers, profile_id, _ = _patient_with_consents(
++        client, make_user, "revoke-all-released@example.com", ["active", "active"])
++    study_id, _ = enrolled_study(client, headers, patients=10)
++    with client._session_factory() as db:
++        db.add_all([
++            StudyEnrollment(study_id=study_id, patient_id=profile_id, status="enrolled"),
++            ExtractedMedicalData(
++                patient_id=profile_id, connection_id="synthetic-connection",
++                data_category="diagnosis", original_year=2020,
++                deidentified_data={"stage": "II"},
++            ),
++        ])
++        db.commit()
++    job, _ = create_and_download(client, headers, study_id)
++
++    body = client.post("/api/patient/consents/revoke-all", headers=patient_headers).json()
++    assert body["revoked"] == 2
++    assert body["prior_releases_downloaded"] == 1
++    assert body["outstanding_obligation"] is True
++    assert "cannot be recalled" in body["note"]
++    with client._session_factory() as db:
++        release = db.query(DataRelease).filter(DataRelease.job_id == job["job_id"]).one()
++        assert release.withdrawal_required_at is not None
++
++
+ def test_a_patient_only_sees_releases_containing_their_own_data(client, researcher, make_user):
+     headers, _ = researcher
+     study_id, _ = enrolled_study(client, headers)

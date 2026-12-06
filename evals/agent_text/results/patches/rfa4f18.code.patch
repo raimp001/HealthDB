@@ -1,0 +1,135 @@
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..0c1cdbb 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -2,6 +2,41 @@ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
+ 
++// Institutions with a confirmed, signed working relationship with HealthDB.
++// Deliberately NOT read from /api/institutions: those rows are sites a study
++// can be filed with (demo fixtures in development), not partnerships. Add an
++// entry only once the institution has agreed in writing to be named here.
++// Shape: { name: string, role: string }
++export const CONFIRMED_INSTITUTIONS = [];
++
++export const ParticipatingInstitutions = ({ institutions = CONFIRMED_INSTITUTIONS }) => (
++  <section className="py-20 px-6 border-t border-white/5" aria-labelledby="participating-institutions">
++    <div className="max-w-5xl mx-auto">
++      <p className="text-xs uppercase tracking-[0.2em] text-purple-300 mb-3">Who is involved</p>
++      <h2 id="participating-institutions" className="text-3xl font-medium mb-6">Institutions working with HealthDB</h2>
++      {institutions.length === 0 ? (
++        <div className="p-6 border border-white/10 max-w-3xl" data-testid="institutions-empty">
++          <p className="text-white/65 mb-3">No institutions are working with HealthDB yet.</p>
++          <p className="text-sm text-white/45 leading-relaxed">
++            HealthDB is a synthetic-data pilot. No institution has signed an agreement, connected a
++            system, or agreed to be named. An institution will be listed here only after it confirms
++            its participation in writing.
++          </p>
++        </div>
++      ) : (
++        <ul className="grid md:grid-cols-3 gap-5">
++          {institutions.map(({ name, role }) => (
++            <li key={name} className="p-6 border border-white/10">
++              <h3 className="font-medium text-lg mb-2">{name}</h3>
++              {role && <p className="text-sm text-white/45 leading-relaxed">{role}</p>}
++            </li>
++          ))}
++        </ul>
++      )}
++    </div>
++  </section>
++);
++
+ const ForInstitutions = () => (
+   <div className="bg-black text-white min-h-screen">
+     <section className="relative py-28 px-6">
+@@ -74,6 +109,8 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <ParticipatingInstitutions />
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..6dd6bc9
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,74 @@
++/**
++ * The For Institutions page lists who HealthDB works with. Nobody has signed
++ * on yet, so the page must say so rather than show plausible names. Seeded
++ * hospital names were once served as though they were partners; these tests
++ * keep the public page from repeating that.
++ */
++const React = require('react');
++const { createRoot } = require('react-dom/client');
++const { act } = require('react-dom/test-utils');
++const { MemoryRouter } = require('react-router-dom');
++
++jest.mock('framer-motion', () => {
++  const ReactLib = require('react');
++  const motion = new Proxy({}, {
++    get: (_, tag) => ({ children, ...rest }) => {
++      ['initial', 'animate', 'exit', 'transition'].forEach((key) => delete rest[key]);
++      return ReactLib.createElement(typeof tag === 'string' ? tag : 'div', rest, children);
++    },
++  });
++  return { motion };
++});
++
++const {
++  default: ForInstitutions,
++  CONFIRMED_INSTITUTIONS,
++  ParticipatingInstitutions,
++} = require('./ForInstitutions');
++
++let container;
++let root;
++
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  container.remove();
++});
++
++const render = (element) => act(() => {
++  root.render(React.createElement(MemoryRouter, null, element));
++});
++
++test('the page has a section for participating institutions', () => {
++  render(React.createElement(ForInstitutions));
++  expect(container.textContent).toContain('Institutions working with HealthDB');
++});
++
++test('with no confirmed institutions it says so plainly', () => {
++  expect(CONFIRMED_INSTITUTIONS).toEqual([]);
++  render(React.createElement(ForInstitutions));
++  expect(container.querySelector('[data-testid="institutions-empty"]')).not.toBeNull();
++  expect(container.textContent).toContain('No institutions are working with HealthDB yet.');
++});
++
++test('no real or seeded hospital name appears on the public page', () => {
++  render(React.createElement(ForInstitutions));
++  [
++    'Stanford', 'Mayo', 'MD Anderson', 'Sloan Kettering', 'Dana-Farber',
++    'Fred Hutch', 'Cleveland Clinic', 'Sample Academic Medical Center',
++  ].forEach((name) => expect(container.textContent).not.toContain(name));
++});
++
++test('confirmed institutions, once added, are listed by name', () => {
++  render(React.createElement(ParticipatingInstitutions, {
++    institutions: [{ name: 'Example Institution', role: 'Design review' }],
++  }));
++  expect(container.textContent).toContain('Example Institution');
++  expect(container.querySelector('[data-testid="institutions-empty"]')).toBeNull();
++});

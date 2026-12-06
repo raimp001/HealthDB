@@ -1,0 +1,35 @@
+{
+ "medians": {
+  "T1/A": 1,
+  "T1/B": 2,
+  "T1/C": 2,
+  "T2/A": 9,
+  "T2/B": 9,
+  "T2/C": 10
+ },
+ "condition_score": {
+  "A": 10,
+  "B": 11,
+  "C": 12
+ },
+ "keep_A_only_text": false,
+ "keep_B_only_text": false,
+ "literal_rule_sensitivity": {
+  "medians": {
+   "T1/A": 1,
+   "T1/B": 2,
+   "T1/C": 2,
+   "T2/A": 9,
+   "T2/B": 9,
+   "T2/C": 9
+  },
+  "condition_score": {
+   "A": 10,
+   "B": 11,
+   "C": 11
+  },
+  "keep_A_only_text": false,
+  "keep_B_only_text": false
+ },
+ "readings_agree": true
+}

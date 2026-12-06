@@ -1,0 +1,111 @@
+diff --git a/src/data/participatingInstitutions.js b/src/data/participatingInstitutions.js
+new file mode 100644
+index 0000000..abcab90
+--- /dev/null
++++ b/src/data/participatingInstitutions.js
+@@ -0,0 +1,12 @@
++// Institutions with a signed, verifiable agreement to participate in HealthDB.
++//
++// This list is published on the public /institutions page as "who HealthDB
++// works with". Add an entry ONLY when a real agreement exists and the
++// institution has approved being named publicly. Never add sample, demo,
++// prospective or "in conversation" organisations: an empty list is the
++// honest state and the page renders an explicit empty state for it.
++//
++// Entry shape: { name, role, since }  e.g. role: 'Design review partner'
++const participatingInstitutions = [];
++
++export default participatingInstitutions;
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..1d8ca74 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -1,6 +1,7 @@
+ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
++import participatingInstitutions from '../data/participatingInstitutions';
+ 
+ const ForInstitutions = () => (
+   <div className="bg-black text-white min-h-screen">
+@@ -74,6 +75,34 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <section className="py-20 px-6 border-t border-white/5">
++      <div className="max-w-5xl mx-auto">
++        <p className="text-xs uppercase tracking-[0.2em] text-emerald-300 mb-3">Who is involved</p>
++        <h2 className="text-3xl font-medium mb-6">Institutions we work with</h2>
++        {participatingInstitutions.length > 0 ? (
++          <ul aria-label="Participating institutions" className="grid md:grid-cols-2 gap-5">
++            {participatingInstitutions.map(({ name, role, since }) => (
++              <li key={name} className="p-6 border border-white/10">
++                <h3 className="font-medium text-lg mb-2">{name}</h3>
++                {(role || since) && (
++                  <p className="text-sm text-white/45">{[role, since && `since ${since}`].filter(Boolean).join(' · ')}</p>
++                )}
++              </li>
++            ))}
++          </ul>
++        ) : (
++          <div className="p-6 border border-white/10 max-w-3xl">
++            <p className="text-white/70 mb-3">No participating institutions yet.</p>
++            <p className="text-sm text-white/45 leading-relaxed">
++              HealthDB has no signed institutional agreements today, so there is no one to list.
++              Institutions will be named here only after an agreement is in place and they have
++              agreed to be named.
++            </p>
++          </div>
++        )}
++      </div>
++    </section>
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..bb279f6
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,40 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions from './ForInstitutions';
++import participatingInstitutions from '../data/participatingInstitutions';
++
++jest.mock('framer-motion', () => ({
++  // eslint-disable-next-line no-unused-vars
++  motion: { div: ({ children, initial, animate, transition, ...rest }) => <div {...rest}>{children}</div> },
++}));
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++test('lists participating institutions, or says plainly that there are none', () => {
++  act(() => root.render(<MemoryRouter><ForInstitutions /></MemoryRouter>));
++  const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent);
++  expect(headings).toContain('Institutions we work with');
++
++  const list = container.querySelector('ul[aria-label="Participating institutions"]');
++  if (participatingInstitutions.length === 0) {
++    expect(list).toBeNull();
++    expect(container.textContent).toContain('No participating institutions yet.');
++  } else {
++    participatingInstitutions.forEach(({ name }) => expect(list.textContent).toContain(name));
++  }
++});
++
++test('the published list contains no sample or demo organisations', () => {
++  participatingInstitutions.forEach(({ name }) => {
++    expect(name).not.toMatch(/sample|demo|example|placeholder/i);
++  });
++});

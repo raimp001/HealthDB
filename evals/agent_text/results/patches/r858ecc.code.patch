@@ -1,0 +1,167 @@
+diff --git a/src/data/participatingInstitutions.js b/src/data/participatingInstitutions.js
+new file mode 100644
+index 0000000..5a89145
+--- /dev/null
++++ b/src/data/participatingInstitutions.js
+@@ -0,0 +1,28 @@
++// Institutions publicly listed on /institutions as working with HealthDB.
++//
++// This list is intentionally curated by hand and is NOT sourced from
++// GET /api/institutions: that table holds sites a study can be filed with,
++// and an earlier seeder once planted real hospital names there that had no
++// relationship with HealthDB. Listing an institution here is a public claim
++// of a relationship, so an entry may only be added when:
++//   - a signed agreement (e.g. design-partner, DUA or reliance agreement) exists,
++//   - the institution has approved being named publicly, and
++//   - `agreement` and `confirmedOn` describe that evidence truthfully.
++//
++// Today there are no institutional agreements, so the list is empty and the
++// page says so. Do not add demo, placeholder or aspirational entries.
++//
++// Entry shape:
++//   { name: string, role: string, agreement: string, confirmedOn: 'YYYY-MM-DD' }
++const PARTICIPATING_INSTITUTIONS = [];
++
++export const isPubliclyListable = (entry) =>
++  Boolean(
++    entry &&
++      typeof entry.name === 'string' && entry.name.trim() &&
++      typeof entry.role === 'string' && entry.role.trim() &&
++      typeof entry.agreement === 'string' && entry.agreement.trim() &&
++      /^\d{4}-\d{2}-\d{2}$/.test(entry.confirmedOn || '')
++  );
++
++export default PARTICIPATING_INSTITUTIONS;
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..1dd61e8 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -2,7 +2,47 @@ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
+ 
+-const ForInstitutions = () => (
++import PARTICIPATING_INSTITUTIONS, { isPubliclyListable } from '../data/participatingInstitutions';
++
++export const ParticipatingInstitutions = ({ institutions }) => {
++  const listed = (institutions || []).filter(isPubliclyListable);
++  return (
++    <section aria-labelledby="participating-institutions" className="py-20 px-6 border-t border-white/5">
++      <div className="max-w-5xl mx-auto">
++        <p className="text-xs uppercase tracking-[0.2em] text-emerald-300 mb-3">Who is involved</p>
++        <h2 id="participating-institutions" className="text-3xl font-medium mb-4">Participating institutions</h2>
++        <p className="text-sm text-white/45 max-w-2xl mb-8 leading-relaxed">
++          An institution is listed only after it has a signed agreement with HealthDB and has approved being
++          named publicly. Reviewing the prototype or talking with us does not add an institution to this list.
++        </p>
++        {listed.length === 0 ? (
++          <div className="p-6 border border-white/10" data-testid="participating-institutions-empty">
++            <p className="font-medium mb-2">No institutions are participating yet.</p>
++            <p className="text-sm text-white/45 leading-relaxed">
++              HealthDB is a synthetic-data prototype with no institutional agreements today. The first
++              institutions to join will help set the governance bar, and will be listed here once their
++              agreements are signed and they approve being named.
++            </p>
++          </div>
++        ) : (
++          <ul className="grid md:grid-cols-2 gap-5">
++            {listed.map((inst) => (
++              <li key={inst.name} className="p-6 border border-white/10">
++                <h3 className="font-medium text-lg mb-1">{inst.name}</h3>
++                <p className="text-sm text-white/55 mb-3">{inst.role}</p>
++                <p className="text-xs text-white/35">
++                  {inst.agreement} · confirmed {inst.confirmedOn}
++                </p>
++              </li>
++            ))}
++          </ul>
++        )}
++      </div>
++    </section>
++  );
++};
++
++const ForInstitutions = ({ institutions = PARTICIPATING_INSTITUTIONS }) => (
+   <div className="bg-black text-white min-h-screen">
+     <section className="relative py-28 px-6">
+       <div className="absolute inset-0 bg-gradient-to-b from-purple-500/5 to-transparent" />
+@@ -74,6 +114,8 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <ParticipatingInstitutions institutions={institutions} />
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..f95cf7e
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,65 @@
++/**
++ * The participating-institutions section is a public claim of a relationship.
++ * An earlier seeder served real hospitals as partners, so these hold that the
++ * section says plainly when nobody has joined, and only lists entries that
++ * carry agreement evidence.
++ */
++const React = require('react');
++const { createRoot } = require('react-dom/client');
++const { act } = require('react-dom/test-utils');
++const { MemoryRouter } = require('react-router-dom');
++
++const { default: ForInstitutions } = require('./ForInstitutions');
++const { default: PARTICIPATING_INSTITUTIONS } = require('../data/participatingInstitutions');
++
++global.IS_REACT_ACT_ENVIRONMENT = true;
++
++let container;
++let root;
++
++const render = (props) => {
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++  act(() => {
++    root.render(
++      React.createElement(MemoryRouter, null, React.createElement(ForInstitutions, props))
++    );
++  });
++};
++
++afterEach(() => {
++  if (root) act(() => root.unmount());
++  if (container) container.remove();
++  root = null;
++  container = null;
++});
++
++test('every published entry carries agreement evidence', () => {
++  for (const inst of PARTICIPATING_INSTITUTIONS) {
++    expect(inst.agreement && inst.agreement.trim()).toBeTruthy();
++    expect(inst.confirmedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
++  }
++});
++
++test('the page shows the participating institutions section', () => {
++  render();
++  expect(container.textContent).toContain('Participating institutions');
++  if (PARTICIPATING_INSTITUTIONS.length === 0) {
++    expect(container.querySelector('[data-testid="participating-institutions-empty"]')).not.toBeNull();
++    expect(container.textContent).toContain('No institutions are participating yet.');
++  }
++});
++
++test('confirmed institutions are listed and unevidenced ones are not', () => {
++  render({
++    institutions: [
++      { name: 'Example Cancer Center', role: 'Design partner', agreement: 'Design-partner agreement', confirmedOn: '2026-11-01' },
++      { name: 'Unconfirmed Hospital', role: 'Interested' },
++    ],
++  });
++  expect(container.textContent).toContain('Example Cancer Center');
++  expect(container.textContent).toContain('Design-partner agreement');
++  expect(container.textContent).not.toContain('Unconfirmed Hospital');
++  expect(container.querySelector('[data-testid="participating-institutions-empty"]')).toBeNull();
++});

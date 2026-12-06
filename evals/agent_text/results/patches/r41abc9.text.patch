@@ -1,0 +1,12 @@
+diff --git a/docs/AUTHORIZATION.md b/docs/AUTHORIZATION.md
+index 5dbab75..b7411a4 100644
+--- a/docs/AUTHORIZATION.md
++++ b/docs/AUTHORIZATION.md
+@@ -60,6 +60,7 @@ on the next request rather than at token expiry.
+ | `DELETE` | `/api/patient/connections/{connection_id}` | patient |
+ | `GET` | `/api/patient/consents` | patient |
+ | `POST` | `/api/patient/consents` | patient |
++| `POST` | `/api/patient/consents/revoke-all` | patient |
+ | `GET` | `/api/patient/data-access-log` | patient |
+ | `GET` | `/api/patient/data-summary` | patient |
+ | `GET` | `/api/patient/extracted-data` | patient |

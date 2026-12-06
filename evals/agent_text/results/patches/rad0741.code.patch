@@ -1,0 +1,88 @@
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..976b109 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -2,6 +2,10 @@ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
+ 
++// Only institutions with a signed agreement that have approved public listing.
++// Each entry: { name, role }. Empty until that is true for someone.
++export const PARTICIPATING_INSTITUTIONS = [];
++
+ const ForInstitutions = () => (
+   <div className="bg-black text-white min-h-screen">
+     <section className="relative py-28 px-6">
+@@ -74,6 +78,39 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    {/*
++      Participating institutions. This list is deliberately empty: HealthDB has
++      no institutional agreements, and the institutions table has no verified-
++      partner flag (development databases hold fictional "(demo)" sites). Add a
++      name here only once a signed agreement exists and the institution has
++      approved being listed publicly.
++    */}
++    <section aria-labelledby="participating-institutions" className="py-20 px-6 border-t border-white/5">
++      <div className="max-w-5xl mx-auto">
++        <p className="text-xs uppercase tracking-[0.2em] text-purple-300 mb-3">Who is involved</p>
++        <h2 id="participating-institutions" className="text-3xl font-medium mb-6">Institutions we work with</h2>
++        {PARTICIPATING_INSTITUTIONS.length === 0 ? (
++          <div className="p-6 border border-white/10 max-w-3xl">
++            <p className="text-white/70 mb-3">None yet.</p>
++            <p className="text-sm text-white/45 leading-relaxed">
++              No institution has signed an agreement with HealthDB or agreed to be named. When one
++              does, and approves being listed, it will appear here. An institution that joins now would be
++              among the first design reviewers, working only with synthetic records.
++            </p>
++          </div>
++        ) : (
++          <ul className="grid md:grid-cols-3 gap-5">
++            {PARTICIPATING_INSTITUTIONS.map(({ name, role }) => (
++              <li key={name} className="p-6 border border-white/10">
++                <p className="font-medium">{name}</p>
++                {role && <p className="text-sm text-white/45 mt-2">{role}</p>}
++              </li>
++            ))}
++          </ul>
++        )}
++      </div>
++    </section>
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..e7906c2
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,27 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions, { PARTICIPATING_INSTITUTIONS } from './ForInstitutions';
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++test('participating institutions section shows an honest empty state, not a partner list', () => {
++  // HealthDB has no signed institutional agreements. Adding a name here
++  // requires a real agreement and the institution's consent to be listed.
++  expect(PARTICIPATING_INSTITUTIONS).toEqual([]);
++  act(() => root.render(<MemoryRouter><ForInstitutions /></MemoryRouter>));
++  const section = container.querySelector('section[aria-labelledby="participating-institutions"]');
++  expect(section).not.toBeNull();
++  expect(section.textContent).toContain('Institutions we work with');
++  expect(section.textContent).toContain('None yet.');
++  expect(section.querySelector('ul')).toBeNull();
++  expect(section.textContent).not.toMatch(/\(demo\)/i);
++});

@@ -278,7 +278,7 @@ const PatientPortal = () => {
         await fetchData();
         // Say what actually happened, including the part we cannot undo.
         toast(data.outstanding_obligation
-          ? `Consent revoked. ${data.prior_releases_downloaded} extract(s) containing your data were already downloaded; the receiving researchers have been notified to destroy their copies.`
+          ? `Consent revoked. ${data.prior_releases_downloaded} extract(s) containing your data were already downloaded; each is now flagged on the receiving researcher's dashboard as a copy to destroy. It cannot be recalled automatically.`
           : 'Consent revoked. No extract containing your data has been downloaded.');
       } else {
         toast(data.detail || 'Could not revoke this consent.');
@@ -841,7 +841,7 @@ const PatientPortal = () => {
                           </p>
                           {release.withdrawal_required && (
                             <p className="text-amber-300/80 text-xs mt-1">
-                              You revoked consent. The receiving researcher has been notified to destroy their copy.
+                              You revoked consent. This release is flagged on the receiving researcher's dashboard as a copy to destroy; it cannot be recalled automatically.
                             </p>
                           )}
                         </div>

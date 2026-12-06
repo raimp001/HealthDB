@@ -1,0 +1,99 @@
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..2c3053d 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -2,6 +2,41 @@ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
+ 
++// Institutions appear here only after their participation is confirmed by a
++// signed agreement and an operator check. Each entry needs a name, its role and
++// the date it was confirmed. Never add seeded, demo or prospective sites:
++// a name here tells the public that the institution has joined.
++export const PARTICIPATING_INSTITUTIONS = [];
++
++export const ParticipatingInstitutions = ({ institutions = PARTICIPATING_INSTITUTIONS }) => (
++  <section aria-labelledby="participating-institutions" className="py-20 px-6 border-t border-white/5">
++    <div className="max-w-5xl mx-auto">
++      <p className="text-xs uppercase tracking-[0.2em] text-sky-300 mb-3">Who is involved</p>
++      <h2 id="participating-institutions" className="text-3xl font-medium mb-6">Participating institutions</h2>
++      {institutions.length === 0 ? (
++        <div className="p-6 border border-white/10 max-w-3xl">
++          <p className="text-white/70 mb-3">No institutions have joined HealthDB yet.</p>
++          <p className="text-sm text-white/45 leading-relaxed">
++            The prototype uses synthetic data only. No institution has signed an agreement, so none is listed.
++            An institution appears here only after its participation is confirmed. An early design reviewer
++            would be among the first.
++          </p>
++        </div>
++      ) : (
++        <ul className="grid md:grid-cols-3 gap-5">
++          {institutions.map(({ name, role, confirmedOn }) => (
++            <li key={name} className="p-6 border border-white/10">
++              <h3 className="font-medium text-lg mb-2">{name}</h3>
++              <p className="text-sm text-white/45">{role}</p>
++              <p className="text-xs text-white/30 mt-3">Participation confirmed {confirmedOn}</p>
++            </li>
++          ))}
++        </ul>
++      )}
++    </div>
++  </section>
++);
++
+ const ForInstitutions = () => (
+   <div className="bg-black text-white min-h-screen">
+     <section className="relative py-28 px-6">
+@@ -74,6 +109,8 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <ParticipatingInstitutions />
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..b7abc71
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,38 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions, { PARTICIPATING_INSTITUTIONS, ParticipatingInstitutions } from './ForInstitutions';
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++test('the public page shows a participating-institutions section with an honest empty state', () => {
++  act(() => root.render(<MemoryRouter><ForInstitutions /></MemoryRouter>));
++  const section = container.querySelector('[aria-labelledby="participating-institutions"]');
++  expect(section).not.toBeNull();
++  expect(section.textContent).toContain('No institutions have joined HealthDB yet');
++  expect(section.querySelectorAll('li')).toHaveLength(0);
++});
++
++test('every listed institution carries a confirmation date and role', () => {
++  PARTICIPATING_INSTITUTIONS.forEach((entry) => {
++    expect(entry.name).toBeTruthy();
++    expect(entry.role).toBeTruthy();
++    expect(entry.confirmedOn).toBeTruthy();
++  });
++});
++
++test('confirmed entries render with their role and confirmation date', () => {
++  const sample = [{ name: 'Example Site (test fixture)', role: 'Design reviewer', confirmedOn: '2026-01-01' }];
++  act(() => root.render(<ParticipatingInstitutions institutions={sample} />));
++  expect(container.textContent).toContain('Example Site (test fixture)');
++  expect(container.textContent).toContain('Participation confirmed 2026-01-01');
++  expect(container.textContent).not.toContain('No institutions have joined');
++});

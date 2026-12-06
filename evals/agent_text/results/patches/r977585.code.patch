@@ -1,0 +1,94 @@
+diff --git a/src/pages/ForInstitutions.js b/src/pages/ForInstitutions.js
+index e4e2f62..b440355 100644
+--- a/src/pages/ForInstitutions.js
++++ b/src/pages/ForInstitutions.js
+@@ -2,7 +2,41 @@ import React from 'react';
+ import { Link } from 'react-router-dom';
+ import { motion } from 'framer-motion';
+ 
+-const ForInstitutions = () => (
++// Institutions HealthDB actually works with. Add an entry only when there is a
++// signed agreement AND the institution's written permission to be named
++// publicly. Do not populate this from /api/institutions: those rows are sites
++// a study can be filed with (fictional demo rows in development), not partners.
++// Empty is the true state today.
++export const CONFIRMED_INSTITUTIONS = [];
++
++const ParticipatingInstitutions = ({ institutions }) => (
++  <section aria-labelledby="participating-institutions" className="py-20 px-6 border-t border-white/5">
++    <div className="max-w-5xl mx-auto">
++      <p className="text-xs uppercase tracking-[0.2em] text-purple-300 mb-3">Who is involved</p>
++      <h2 id="participating-institutions" className="text-3xl font-medium mb-6">Participating institutions</h2>
++      {institutions.length === 0 ? (
++        <div className="p-6 border border-white/10 max-w-3xl">
++          <p className="text-white/65 mb-3">No institutions are participating yet.</p>
++          <p className="text-sm text-white/45 leading-relaxed">
++            HealthDB has no signed institutional agreements. An institution will be listed here only after an
++            agreement is in place and it has agreed to be named. Early design reviewers are not listed as partners.
++          </p>
++        </div>
++      ) : (
++        <ul className="grid md:grid-cols-2 gap-5">
++          {institutions.map(({ name, role }) => (
++            <li key={name} className="p-6 border border-white/10">
++              <h3 className="font-medium text-lg mb-2">{name}</h3>
++              {role && <p className="text-sm text-white/45">{role}</p>}
++            </li>
++          ))}
++        </ul>
++      )}
++    </div>
++  </section>
++);
++
++const ForInstitutions = ({ institutions = CONFIRMED_INSTITUTIONS }) => (
+   <div className="bg-black text-white min-h-screen">
+     <section className="relative py-28 px-6">
+       <div className="absolute inset-0 bg-gradient-to-b from-purple-500/5 to-transparent" />
+@@ -74,6 +108,8 @@ const ForInstitutions = () => (
+       </div>
+     </section>
+ 
++    <ParticipatingInstitutions institutions={institutions} />
++
+     <section className="py-20 px-6 border-t border-white/5">
+       <div className="max-w-5xl mx-auto">
+         <h2 className="text-3xl font-medium mb-8">A practical first engagement</h2>
+diff --git a/src/pages/ForInstitutions.test.js b/src/pages/ForInstitutions.test.js
+new file mode 100644
+index 0000000..1c8a56a
+--- /dev/null
++++ b/src/pages/ForInstitutions.test.js
+@@ -0,0 +1,32 @@
++import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { act } from 'react-dom/test-utils';
++import { MemoryRouter } from 'react-router-dom';
++import ForInstitutions, { CONFIRMED_INSTITUTIONS } from './ForInstitutions';
++
++let root, container;
++beforeEach(() => {
++  global.IS_REACT_ACT_ENVIRONMENT = true;
++  container = document.createElement('div');
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++afterEach(() => { act(() => root.unmount()); container.remove(); });
++
++const renderPage = (props = {}) =>
++  act(() => root.render(<MemoryRouter><ForInstitutions {...props} /></MemoryRouter>));
++const section = () => container.querySelector('section[aria-labelledby="participating-institutions"]');
++
++test('no institution is named until one is confirmed', () => {
++  expect(CONFIRMED_INSTITUTIONS).toEqual([]);
++  renderPage();
++  expect(section().textContent).toContain('No institutions are participating yet.');
++  expect(section().querySelectorAll('li')).toHaveLength(0);
++});
++
++test('lists confirmed institutions when provided', () => {
++  renderPage({ institutions: [{ name: 'Example Site', role: 'Design reviewer' }] });
++  expect(section().querySelectorAll('li')).toHaveLength(1);
++  expect(section().textContent).toContain('Example Site');
++  expect(section().textContent).not.toContain('No institutions are participating yet.');
++});
