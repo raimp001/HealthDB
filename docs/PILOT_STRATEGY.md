@@ -102,10 +102,3 @@ Before investing in it, test willingness to participate, site operating cost, sp
 demand, representativeness, dispute handling and how minority patient preferences
 are protected. Federated execution reduces transfers; it does not eliminate leakage,
 site agreements, operational burden or biased data.
-
-## Efficient implementation
-
-Use docs/BUILD_BRIEF.md as the shared handoff for Claude and Codex. One owner per
-branch, one acceptance-tested feature per PR, targeted reads and tests, brief outputs.
-Keep legal/research decisions in this document rather than restating the entire
-conversation. This should reduce avoidable context, but no fixed token saving is promised.
