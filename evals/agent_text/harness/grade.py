@@ -149,9 +149,11 @@ def judge(task, patch):
            "--setting-sources", "project", "--strict-mcp-config", "--tools", ""]
     env = {k: v for k, v in os.environ.items()
            if k not in ("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_ADDITIONAL_DIRECTORIES")}
+    last = ""
     for attempt in range(3):
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=900,
                            cwd="/tmp", env=env)
+        last = (r.stdout or r.stderr)[-400:]
         try:
             reply = json.loads(r.stdout)["result"]
             verdict = json.loads(re.search(r"\{.*\}", reply, re.S).group(0))
@@ -160,7 +162,7 @@ def judge(task, patch):
                 return points, verdict.get("rationale", "")
         except Exception:  # retry on malformed output
             continue
-    return 0, "judge failed to return a valid verdict"
+    return 0, "judge failed to return a valid verdict: " + last
 
 
 def score(task, probes, suite_ok):
