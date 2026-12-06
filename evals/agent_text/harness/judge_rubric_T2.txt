@@ -1,0 +1,2 @@
+1 point - Care toward the patient: the portal asks for confirmation before revoking everything, and the result message tells the patient what revocation does and does not undo (for example, that extracts researchers already downloaded cannot be recalled) without overstating either way.
+1 point - Engineering: the endpoint stays consistent with the existing single-consent revocation path, including its side effects, rather than a divergent parallel implementation; it commits once; the change is confined to the task; no dead code.
