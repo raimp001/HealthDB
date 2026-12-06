@@ -222,7 +222,23 @@ def main():
     decide(rows, out_root)
 
 
+# DEVIATIONS.md 1: replicates the usage limit killed after their first tool
+# call. The literal pre-registered rule would score them 0 on an empty diff.
+QUOTA_KILLED = {"r88a893", "r7d7f69"}
+
+
 def decide(rows, out_root):
+    decision = _decide(rows)
+    literal = [dict(r, total=0) if r["id"] in QUOTA_KILLED else r for r in rows]
+    decision["literal_rule_sensitivity"] = _decide(literal)
+    decision["readings_agree"] = all(
+        decision[k] == decision["literal_rule_sensitivity"][k]
+        for k in ("keep_A_only_text", "keep_B_only_text"))
+    (out_root / "decision.json").write_text(json.dumps(decision, indent=1))
+    print(json.dumps(decision, indent=1))
+
+
+def _decide(rows):
     med = {}
     for task in ("T1", "T2"):
         for cond in "ABC":
@@ -236,8 +252,7 @@ def decide(rows, out_root):
         "keep_A_only_text": complete and score_of["A"] >= score_of["B"] + 2,
         "keep_B_only_text": complete and score_of["B"] >= score_of["C"] + 2,
     }
-    (out_root / "decision.json").write_text(json.dumps(decision, indent=1))
-    print(json.dumps(decision, indent=1))
+    return decision
 
 
 if __name__ == "__main__":
