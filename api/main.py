@@ -328,9 +328,15 @@ def promote_bootstrap_admin(session_factory=None) -> bool:
     Setting BOOTSTRAP_ADMIN_EMAIL to an address that has already registered
     promotes it. Deliberately narrow:
 
-    * **It never creates an account.** The person registers normally first, so
-      they proved control of the mailbox and chose their own password. This
-      grants a role; it does not mint an identity.
+    * **It never creates an account.** The person registers normally first and
+      chooses their own password. This grants a role; it does not mint an
+      identity.
+    * **Registration does not verify the mailbox.** Whoever registers the
+      address first owns that account, so the order matters: the owner
+      registers, and only then is the variable set. Addresses are unique, so
+      once the owner holds it nobody else can claim it. Setting the variable
+      first, while registration is open, would hand admin to whoever got
+      there first.
     * **It never demotes.** Unsetting the variable does not remove the role —
       taking admin away is a decision someone should make explicitly, not a
       side effect of an environment change.
@@ -1744,6 +1750,31 @@ def get_enrolled_count(db: Session, study_id: str) -> int:
 
 
 # ============== Auth Endpoints ==============
+
+PASSWORD_RULES = [
+    "At least 12 characters",
+    "An uppercase and a lowercase letter",
+    "A digit",
+    'A symbol such as ! @ # $ % ^ & * ( ) , . ? " : { } | < >',
+]
+
+
+@app.get("/api/auth/registration")
+async def registration_status():
+    """Whether account creation is open, so the sign-up page can be honest.
+
+    Without this, the page has two bad options: show a form that fails with a
+    403 after someone has typed their details, or show no form at all, so
+    nobody can register even after an operator opens enrollment. It answers
+    one yes/no that every visitor would learn by submitting anyway, plus the
+    password rules, so nobody has to fail the check to find out what it is.
+    """
+    return {
+        "open": SELF_SERVICE_REGISTRATION_ENABLED,
+        "roles": ["patient", "researcher"],
+        "password_rules": PASSWORD_RULES,
+    }
+
 
 @app.post("/api/auth/register", response_model=TokenResponse)
 async def register(user: UserCreate, db: Session = Depends(get_db)):

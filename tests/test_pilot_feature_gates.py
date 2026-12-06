@@ -112,3 +112,42 @@ def test_researcher_cannot_open_recruitment_when_enrollment_is_closed(client, re
 
     assert response.status_code == 403
     assert "enrollment is not available" in response.json()["detail"].lower()
+
+
+def test_registration_status_reports_closed(client, monkeypatch):
+    """The sign-up page asks before showing a form, so the answer must be true."""
+    import api.main as main
+
+    monkeypatch.setattr(main, "SELF_SERVICE_REGISTRATION_ENABLED", False)
+    body = client.get("/api/auth/registration").json()
+    assert body["open"] is False
+    # Self-service can never mint privileged roles, and the page must not offer them.
+    assert body["roles"] == ["patient", "researcher"]
+
+
+def test_registration_status_reports_open_and_matches_the_real_gate(client, monkeypatch):
+    import api.main as main
+
+    monkeypatch.setattr(main, "SELF_SERVICE_REGISTRATION_ENABLED", True)
+    assert client.get("/api/auth/registration").json()["open"] is True
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": "open-window@example.com",
+            "password": "Str0ng!Passw0rd#2026",
+            "name": "Open Window",
+            "user_type": "patient",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["user"]["user_type"] == "patient"
+
+
+def test_published_password_rules_describe_the_enforced_ones():
+    """A rule list that drifts from the validator makes people fail blind."""
+    import api.main as main
+
+    assert len(main.PASSWORD_RULES) == 4
+    assert main.validate_password_strength("Str0ng!Passw0rd#2026") is None
+    for weak in ("Sh0rt!a", "nouppercase1!xx", "NOLOWERCASE1!XX", "NoDigitsHere!!x", "NoSymbols1234xx"):
+        assert main.validate_password_strength(weak) is not None

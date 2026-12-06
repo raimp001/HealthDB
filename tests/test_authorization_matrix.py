@@ -18,6 +18,9 @@ PUBLIC_ALLOWLIST = {
     "/api/health",
     "/api/auth/login",
     "/api/auth/register",
+    # Whether sign-up is open and what a password needs. The same yes/no any
+    # visitor learns by submitting the form; no user or patient data.
+    "/api/auth/registration",
     "/api/institutions",
     "/api/stats/platform",
     "/api/stats/cancer-types",
