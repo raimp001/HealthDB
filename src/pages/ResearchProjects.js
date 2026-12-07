@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiRequest, readSessionUser } from '../lib/api';
 import { myelomaPilot } from '../data/myelomaPilot';
@@ -18,7 +18,15 @@ export default function ResearchProjects() {
   const [report, setReport] = useState(null);
   const [interests, setInterests] = useState([]);
   const [comments, setComments] = useState([]);
-  const [comment, setComment] = useState('');
+  const [discussionDrafts, setDiscussionDrafts] = useState(() => new Map());
+  const pendingPosts = useRef(new Map());
+  const comment = discussionDrafts.get(id) || '';
+  const setComment = text => setDiscussionDrafts(previous => {
+    const next = new Map(previous);
+    if (text) next.set(id, text);
+    else next.delete(id);
+    return next;
+  });
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,37 +36,82 @@ export default function ResearchProjects() {
   const [directory, setDirectory] = useState({ items: [], has_more: false });
   const [page, setPage] = useState(0);
   const [interestMessages, setInterestMessages] = useState({});
-  const load = async () => {
-    setBusy(true); setError('');
+  const view = useRef(null);
+  // A delayed reply belongs to the visit that started it, even after A → B → A.
+  const run = useCallback(async operation => {
+    const { signal } = view.current;
+    const requestForView = async (path, options = {}) => {
+      const result = await request(path, { ...options, signal });
+      if (signal.aborted) throw new DOMException('Project changed', 'AbortError');
+      return result;
+    };
+    setBusy(true);
+    setError('');
     try {
-      const [owned, listed, r] = await Promise.all([request('/projects'), request('/opportunities'), id ? request(`/projects/${encodeURIComponent(id)}`) : Promise.resolve(null)]);
-      setProjects(owned); setDirectory(listed); setPage(0);
-      if (id) {
-        setReport(r); setDirty(false);
-        const [discussion, applicants] = await Promise.all([request(`/projects/${encodeURIComponent(id)}/discussion`), r.can_edit ? request(`/projects/${encodeURIComponent(id)}/interests`) : Promise.resolve([])]);
-        setComments(discussion); setInterests(applicants);
-      }
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
-  };
-  useEffect(() => { setReport(null); setNotice(''); setDirty(false); load(); }, [id]);
-  const discover = async (nextPage = 0) => {
-    setBusy(true); setError('');
-    try { setDirectory(await request(`/opportunities?q=${encodeURIComponent(query)}&offset=${nextPage * 20}`)); setPage(nextPage); }
-    catch (e) { setError(e.message); } finally { setBusy(false); }
-  };
+      await operation(requestForView, signal);
+    } catch (e) {
+      if (!signal.aborted) setError(e.message);
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }, []);
+  const load = useCallback(() => run(async read => {
+    const project = `/projects/${encodeURIComponent(id)}`;
+    const [owned, listed, plan] = await Promise.all([
+      read('/projects'), read('/opportunities'), id ? read(project) : null,
+    ]);
+    setProjects(owned); setDirectory(listed); setPage(0);
+    if (!plan) return;
+    setReport(plan); setDirty(false);
+    // On returning to a study, read the thread after its submitted post settles.
+    const posting = pendingPosts.current.get(id);
+    if (posting) await posting.catch(() => {});
+    const [discussion, applicants] = await Promise.all([
+      read(project + '/discussion'), plan.can_edit ? read(project + '/interests') : [],
+    ]);
+    setComments(discussion); setInterests(applicants);
+  }), [id, run]);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    view.current = controller;
+    setReport(null); setComments([]); setInterests([]); setNotice(''); setDirty(false);
+    load();
+    return () => controller.abort();
+  }, [load]);
+  const discover = (nextPage = 0) => run(async read => {
+    setDirectory(await read(`/opportunities?q=${encodeURIComponent(query)}&offset=${nextPage * 20}`));
+    setPage(nextPage);
+  });
   const change = (key, value) => { setReport(r => ({ ...r, plan: { ...r.plan, [key]: value } })); setDirty(true); setNotice(''); };
   const rowChange = (key, i, field, value) => change(key, report.plan[key].map((r, j) => j === i ? { ...r, [field]: value } : r));
-  const mutate = async (path, body, after) => {
-    setBusy(true); setError(''); setNotice('');
-    try { const result = await request(path, { method: 'POST', body: JSON.stringify(body) }); await after(result); }
-    catch (e) { setError(e.message); } finally { setBusy(false); }
+  const mutate = (path, body, after) => run(async requestForView => {
+    setNotice('');
+    const result = await requestForView(path, { method: 'POST', body: JSON.stringify(body) });
+    await after(result, requestForView);
+  });
+  const postComment = event => {
+    event.preventDefault();
+    if (pendingPosts.current.has(id)) return;
+    const path = `/projects/${encodeURIComponent(id)}/discussion`;
+    return run(async (read, signal) => {
+      // Navigation can cancel a read. Let a submitted post receive its acknowledgement.
+      const posting = request(path, { method: 'POST', body: JSON.stringify({ message: comment }) });
+      pendingPosts.current.set(id, posting);
+      try {
+        await posting;
+        setComment('');
+        if (!signal.aborted) setComments(await read(path));
+      } finally {
+        pendingPosts.current.delete(id);
+      }
+    });
   };
   const save = async e => {
-    e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try {
-      const saved = await request(`/projects/${id}`, { method: 'PUT', body: JSON.stringify({ revision: report.revision, listed: report.listed, plan: report.plan }) });
+    e.preventDefault(); setNotice('');
+    await run(async requestForView => {
+      const saved = await requestForView(`/projects/${id}`, { method: 'PUT', body: JSON.stringify({ revision: report.revision, listed: report.listed, plan: report.plan }) });
       setReport(r => ({ ...r, revision: saved.revision })); setDirty(false); setNotice('Plan saved.');
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
+    });
   };
   const download = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ study_id: id, name: report.name, revision: report.revision, purpose: 'Research planning metadata only; not patient data or approved clinical evidence', plan: report.plan }, null, 2)], { type: 'application/json' }));
@@ -80,7 +133,7 @@ export default function ResearchProjects() {
         <label className="flex-1">New project title<input required minLength={3} maxLength={150} value={name} onChange={e => setName(e.target.value)} className={input} /></label><button disabled={busy || dirty} className={button}>Create project</button>
       </form>
     </section>
-    {report && <section className="mb-10">
+    {report && report.id === id && <section className="mb-10">
       <h2 className="text-3xl mb-2">{report.name}</h2>
       <p className="text-white/60 mb-4">Revision {report.revision} · {dirty ? 'Unsaved edits: save or reload before switching projects' : 'Saved version'} · {report.can_edit ? 'Owner editing' : 'Shared plan: suggest changes in discussion'}</p>
       <div className="flex flex-wrap gap-3 mb-6"><button className={button} disabled={busy} onClick={load}>Reload saved plan</button><button className={button} disabled={dirty || busy || !report.revision} onClick={download}>Download plan JSON</button><Link className={button} to={`/research-readiness?study=${encodeURIComponent(id)}`}>Institutional readiness</Link></div>
@@ -114,9 +167,12 @@ export default function ResearchProjects() {
       <SiteFeasibility key={id} studyId={id} planRevision={report.revision} planDirty={dirty} />
       <WorkLedger key={'ledger-' + id} studyId={id} />
       <h3 className="text-2xl mt-8 mb-3">Team discussion</h3>
-      <form onSubmit={e => { e.preventDefault(); mutate(`/projects/${id}/discussion`, { message: comment }, async () => { setComment(''); setComments(await request(`/projects/${id}/discussion`)); }); }}><label>Suggest a change or share an update<textarea className={input} required minLength={10} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} /></label><button className={button} disabled={busy}>Post update</button></form>
+      <form onSubmit={postComment}>
+        <label>Suggest a change or share an update<textarea className={input} required disabled={busy} minLength={10} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} /></label>
+        <button className={button} disabled={busy}>Post update</button>
+      </form>
       {!comments.length && <p className="my-4 text-white/60">No updates yet.</p>}{comments.map(c => <div key={c.id} className="border-b border-white/20 py-4"><strong>{c.name}</strong><p className="whitespace-pre-wrap break-words">{c.message}</p></div>)}
-      {report.can_edit && <><h3 className="text-2xl mt-8 mb-3">Collaboration requests</h3><p className="text-white/60">Inviting creates an in-app invitation. The researcher must accept before seeing the plan. No email is sent.</p>{!interests.length && <p className="my-3">No requests yet.</p>}{interests.map(r => <div key={r.id} className="border border-white/20 rounded-lg p-4 my-3"><h4>{r.name} · {r.organization || 'Affiliation not supplied'}</h4><p className="my-3">{r.message}</p><p>{r.status}</p>{r.status === 'pending' && <div className="flex gap-3 mt-3">{['invite', 'decline'].map(decision => <button key={decision} disabled={busy} className={button} onClick={() => mutate(`/projects/${id}/interests/${r.id}`, { decision }, async () => setInterests(await request(`/projects/${id}/interests`)))}>{decision === 'invite' ? 'Invite to team' : 'Decline'}</button>)}</div>}</div>)}</>}
+      {report.can_edit && <><h3 className="text-2xl mt-8 mb-3">Collaboration requests</h3><p className="text-white/60">Inviting creates an in-app invitation. The researcher must accept before seeing the plan. No email is sent.</p>{!interests.length && <p className="my-3">No requests yet.</p>}{interests.map(r => <div key={r.id} className="border border-white/20 rounded-lg p-4 my-3"><h4>{r.name} · {r.organization || 'Affiliation not supplied'}</h4><p className="my-3">{r.message}</p><p>{r.status}</p>{r.status === 'pending' && <div className="flex gap-3 mt-3">{['invite', 'decline'].map(decision => <button key={decision} disabled={busy} className={button} onClick={() => mutate(`/projects/${id}/interests/${r.id}`, { decision }, async (_, read) => setInterests(await read(`/projects/${id}/interests`)))}>{decision === 'invite' ? 'Invite to team' : 'Decline'}</button>)}</div>}</div>)}</>}
     </section>}
     <section className="border-t border-white/20 pt-8">
       <h2 className="text-3xl mb-3">Find a project to contribute to</h2><p className="text-white/60 mb-4">Only owner-listed projects appear. Listings describe research plans, not validated findings or available datasets.</p>
